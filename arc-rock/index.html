@@ -79,6 +79,24 @@
   .zFcfs{background:#1c1c22;border-left:3px solid #9aa}
   #toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);z-index:60;background:#141009;
     border:1px solid var(--amber);color:var(--text);padding:10px 16px;border-radius:9px;font-size:13px;display:none;max-width:90%}
+  /* Community gate */
+  #mGate .box{width:min(94vw,520px)}
+  #mGate h3{color:var(--amber);letter-spacing:2px;margin-bottom:6px}
+  #mGate .sub{color:var(--muted);font-size:12.5px;line-height:1.7;margin-bottom:14px}
+  .task{display:flex;align-items:center;gap:10px;padding:11px 12px;background:#100c07;border:1px solid var(--line);
+    border-radius:10px;margin-bottom:8px;transition:.15s}
+  .task.done{border-color:#39ff14;background:#12351a}
+  .task .n{width:24px;height:24px;border-radius:6px;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;
+    background:#1c1611;font-weight:700;font-size:12px;color:var(--muted);flex-shrink:0}
+  .task.done .n{background:#39ff14;color:#04231a;border-color:#39ff14}
+  .task .title{flex:1;font-size:13px;color:var(--text)}
+  .task .title small{display:block;color:var(--muted);font-size:11px;margin-top:2px}
+  .task a{color:var(--amber);text-decoration:none;font-weight:700;font-size:12px;
+    padding:6px 12px;border:1px solid var(--amber);border-radius:7px;transition:.15s;white-space:nowrap}
+  .task a:hover{background:var(--amber);color:#241703}
+  #gateEnter{background:linear-gradient(120deg,#e8b34a,#c98a2e);border:0;color:#241703;font-weight:800;
+    padding:12px;border-radius:10px;font-size:14px;cursor:pointer;width:100%;margin-top:8px;transition:.2s}
+  #gateEnter:disabled{background:#2a231a;color:#665844;cursor:not-allowed;filter:none}
 </style>
 </head>
 <body>
@@ -153,6 +171,31 @@
   <p id="lbStatus" style="color:var(--muted);font-size:12px">Connect wallet to load leaderboard.</p>
   <div id="lbList"></div>
   <div style="text-align:right;margin-top:14px"><button id="mBoardClose">Close</button></div>
+</div></div>
+
+<!-- Community gate: shown once per session before first Play -->
+<div class="modal" id="mGate"><div class="box">
+  <h3>JOIN THE ARC ROCK COMMUNITY</h3>
+  <p class="sub">Support our launch to unlock the game. Complete all three steps — the top 1000 players earn a GTD NFT mint spot.</p>
+
+  <div class="task" data-id="follow">
+    <div class="n">1</div>
+    <div class="title">Follow <b style="color:var(--amber)">@arcrockgame</b><small>Get updates about mint, contests and new tiers.</small></div>
+    <a id="taskFollow" href="https://x.com/arcrockgame" target="_blank" rel="noopener">Follow ↗</a>
+  </div>
+  <div class="task" data-id="like">
+    <div class="n">2</div>
+    <div class="title">Like the launch post<small>Boost the announcement so more players find us.</small></div>
+    <a id="taskLike" href="https://x.com/arcrockgame/status/2081132703831699498" target="_blank" rel="noopener">Like ↗</a>
+  </div>
+  <div class="task" data-id="rt">
+    <div class="n">3</div>
+    <div class="title">Retweet with a comment<small>Tell the community you are climbing the leaderboard.</small></div>
+    <a id="taskRt" href="https://x.com/intent/retweet?tweet_id=2081132703831699498" target="_blank" rel="noopener">Retweet ↗</a>
+  </div>
+
+  <button id="gateEnter" disabled>Complete all 3 steps to Enter</button>
+  <p style="color:#7a6c55;font-size:11px;margin-top:10px;text-align:center">Only shown once per browser session · Honor system, on-chain scoring is real</p>
 </div></div>
 
 <div id="toast"></div>
@@ -713,7 +756,44 @@ function showMenu(){ mode='menu'; $('game').style.display='none'; $('menu').styl
   else r.style.display='none'; }
 function showGame(){ $('menu').style.display='none'; $('game').style.display='block'; }
 
-$('hotPlay').onclick=()=>{ ac(); showGame(); startLevel(Math.min(prog.level, MAX_LEVEL)); };
+/* =====================================================================
+   Community Gate — shown once per browser session before the first Play.
+   Honor system: clicking each task link marks it done; user must confirm
+   all three, then Enter unlocks the game for the rest of the session.
+   ===================================================================== */
+const GATE_KEY='arcrock_gate_v1';
+function gatePassed(){ try{ return sessionStorage.getItem(GATE_KEY)==='1'; }catch(e){ return false; } }
+function markGate(){ try{ sessionStorage.setItem(GATE_KEY,'1'); }catch(e){} }
+function refreshGateBtn(){
+  const done=[...document.querySelectorAll('#mGate .task.done')].length;
+  const btn=$('gateEnter');
+  if(done>=3){ btn.disabled=false; btn.textContent='✓ Enter Arc Rock'; }
+  else{ btn.disabled=true; btn.textContent='Complete '+(3-done)+' more step'+(3-done>1?'s':'')+' to Enter'; }
+}
+// Each task link click marks that task done (opens link in new tab too).
+['follow','like','rt'].forEach(id=>{
+  const link=$('task'+id.charAt(0).toUpperCase()+id.slice(1));
+  if(!link) return;
+  link.addEventListener('click',()=>{
+    const row=document.querySelector('#mGate .task[data-id="'+id+'"]');
+    if(row){ row.classList.add('done'); refreshGateBtn(); }
+  });
+});
+$('gateEnter').onclick=()=>{
+  if($('gateEnter').disabled) return;
+  markGate(); $('mGate').classList.remove('show');
+  // Run whatever action opened the gate (default: start game).
+  const cb=window.__afterGate; window.__afterGate=null;
+  if(typeof cb==='function') cb();
+};
+function requireGate(cb){
+  if(gatePassed()){ cb(); return; }
+  window.__afterGate=cb;
+  refreshGateBtn();
+  $('mGate').classList.add('show');
+}
+
+$('hotPlay').onclick=()=>{ requireGate(()=>{ ac(); showGame(); startLevel(Math.min(prog.level, MAX_LEVEL)); }); };
 $('hotNft').onclick=()=>$('mNft').classList.add('show');
 $('hotSet').onclick=()=>$('mSet').classList.add('show');
 $('hotExit').onclick=()=>toast('See you in the ruins 👋');
