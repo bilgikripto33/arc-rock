@@ -1,0 +1,14 @@
+# secrets — NEVER commit
+contract/.env
+.env
+.env.local
+
+# foundry build artifacts
+contract/cache/
+contract/out/
+contract/lib/
+contract/broadcast/
+
+# node/misc
+node_modules/
+.DS_Store

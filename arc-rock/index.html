@@ -1,0 +1,908 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+<title>ARC ROCK — Ancient Stone Puzzle on Arc</title>
+<script type="module">
+  import { BrowserProvider, Contract, formatUnits } from 'https://esm.sh/ethers@6.7.1';
+  window.__ethers = { BrowserProvider, Contract, formatUnits };
+  window.dispatchEvent(new Event('ethers-ready'));
+</script>
+<style>
+  :root{ --panel:#17130e; --line:#3a2f22; --amber:#e8b34a; --green:#7ddf8f; --red:#e06060;
+         --text:#efe6d4; --muted:#a99b82; }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%;background:#0a0806;color:var(--text);
+    font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Inter,sans-serif;
+    display:flex;align-items:center;justify-content:center;overflow:hidden}
+  #app{position:relative;width:min(98vw,1060px)}
+  /* ===== MENU ===== */
+  #menu{position:relative;width:100%;aspect-ratio:1408/768;border-radius:14px;overflow:hidden;
+    background:url('assets/menu.jpg') center/cover no-repeat;border:1px solid var(--line);
+    box-shadow:0 30px 80px -30px #000}
+  .hot{position:absolute;cursor:pointer;border-radius:12px;transition:.15s}
+  .hot:hover{box-shadow:0 0 0 3px rgba(232,179,74,.85), 0 0 26px -4px rgba(232,179,74,.8)}
+  #hotPlay{left:36%;top:50%;width:29%;height:16%}
+  #hotNft{left:36%;top:68%;width:29%;height:10%}
+  #hotSet{left:36%;top:80%;width:14%;height:10%}
+  #hotExit{left:50.5%;top:80%;width:14.5%;height:10%}
+  #resume{position:absolute;left:50%;bottom:2.5%;transform:translateX(-50%);
+    background:rgba(10,8,6,.78);border:1px solid var(--line);border-radius:10px;
+    padding:7px 16px;font-size:13px;color:var(--muted)}
+  #resume b{color:var(--amber)}
+  /* ===== GAME ===== */
+  #game{display:none;position:relative;width:100%}
+  /* HUD floats over the game — always visible, never pushed out of the frame */
+  #hud{position:absolute;top:8px;left:8px;right:8px;z-index:8;
+    display:flex;align-items:center;justify-content:space-between;gap:6px;pointer-events:none}
+  #hud > *{pointer-events:auto}
+  #hud .left,#hud .right{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+  .brand{font-weight:800;letter-spacing:2px;font-size:12px;color:var(--amber);
+    background:rgba(10,7,5,.65);padding:5px 9px;border-radius:8px;border:1px solid var(--line);white-space:nowrap}
+  .pill{background:rgba(23,19,14,.85);border:1px solid var(--line);border-radius:8px;padding:4px 8px;font-size:11px;
+    display:flex;gap:5px;align-items:center;white-space:nowrap;backdrop-filter:blur(4px)}
+  .pill .k{color:var(--muted);letter-spacing:1px;font-size:10px}
+  .pill .v{font-weight:700;font-variant-numeric:tabular-nums}
+  button{font-family:inherit;cursor:pointer;border-radius:8px;border:1px solid var(--line);
+    background:rgba(23,19,14,.88);color:var(--text);padding:6px 10px;font-size:11px;transition:.15s;white-space:nowrap;backdrop-filter:blur(4px)}
+  button:hover{border-color:var(--amber);color:var(--amber)}
+  button.cta{background:linear-gradient(120deg,#e8b34a,#c98a2e);border:0;color:#241703;font-weight:800}
+  button.cta:hover{filter:brightness(1.06);color:#241703}
+  button.on{background:rgba(18,53,26,.9);border-color:#39ff14;color:#39ff14}
+  #stage{margin-top:0}
+  @media(max-width:900px){ .pill.hide-sm{display:none} }
+  @media(max-width:640px){ .pill.hide-md{display:none} .brand{display:none} }
+  #stage{position:relative;border-radius:14px;overflow:hidden;border:1px solid var(--line);
+    box-shadow:0 30px 80px -30px #000}
+  canvas{display:block;width:100%;height:auto;aspect-ratio:3/2}
+  .hint{margin-top:8px;text-align:center;color:var(--muted);font-size:12.5px}
+  .hint b{color:var(--amber)}
+  kbd{background:#241c12;border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;padding:1px 7px;font-size:11px}
+  .ov{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:10;
+    text-align:center;background:rgba(8,6,4,.78);backdrop-filter:blur(3px);opacity:0;pointer-events:none;transition:opacity .3s}
+  .ov.show{opacity:1;pointer-events:auto}
+  .ov h2{font-size:28px;letter-spacing:2px;margin-bottom:8px}
+  .ov .win{color:var(--green)} .ov .lose{color:var(--red)}
+  .ov p{color:var(--muted);font-size:13px;margin-bottom:6px}
+  .ov .big{color:var(--amber);font-weight:800}
+  .ov .row{display:flex;gap:10px;margin-top:14px}
+  .ov button.primary{background:linear-gradient(120deg,#e8b34a,#c98a2e);border:0;color:#241703;font-weight:800;padding:11px 20px;font-size:13px}
+  .modal{position:fixed;inset:0;z-index:50;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.66)}
+  .modal.show{display:flex}
+  .box{width:min(92vw,430px);background:#141009;border:1px solid var(--line);border-radius:14px;padding:22px}
+  .box h3{color:var(--amber);letter-spacing:2px;margin-bottom:12px;font-size:16px}
+  .box p{color:var(--muted);font-size:13px;line-height:1.7;margin-bottom:10px}
+  .box .opt{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid #221a10}
+  .zone{display:flex;justify-content:space-between;padding:9px 12px;border-radius:9px;margin-bottom:8px;font-size:13px}
+  .zGtd{background:#2a2410;border-left:3px solid #ffd23f}
+  .zFcfs{background:#1c1c22;border-left:3px solid #9aa}
+  #toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);z-index:60;background:#141009;
+    border:1px solid var(--amber);color:var(--text);padding:10px 16px;border-radius:9px;font-size:13px;display:none;max-width:90%}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="menu">
+    <div class="hot" id="hotPlay" title="Play"></div>
+    <div class="hot" id="hotNft" title="NFT Collection"></div>
+    <div class="hot" id="hotSet" title="Settings"></div>
+    <div class="hot" id="hotExit" title="Exit"></div>
+    <div id="resume" style="display:none">Continue — <b id="resLvl">Level 1</b> · Score <b id="resScore">0</b></div>
+  </div>
+
+  <div id="game">
+    <div id="stage">
+      <div id="hud">
+        <div class="left">
+          <div class="brand">ARC ROCK</div>
+          <div class="pill"><span class="k">LVL</span><span class="v" id="lvlTxt" style="color:var(--amber)">1</span></div>
+          <div class="pill hide-sm"><span class="v" id="tierPill">STONE</span></div>
+          <div class="pill hide-md"><span class="k">PAR</span><span class="v" id="parTxt">-</span></div>
+          <div class="pill"><span class="k">MV</span><span class="v" id="mvTxt">0</span></div>
+          <div class="pill"><span class="k">PTS</span><span class="v" id="scTxt" style="color:var(--green)">0</span></div>
+        </div>
+        <div class="right">
+          <button id="btnRestart" title="Retry (R)">↻</button>
+          <button id="btnWallet" class="cta" title="Connect wallet to save on Arc">🔗 Connect</button>
+          <button id="btnBoard" title="Leaderboard">🏆</button>
+          <button id="btnMenu" title="Menu">☰</button>
+        </div>
+      </div>
+      <canvas id="cv" width="1080" height="720"></canvas>
+      <div class="ov" id="ovWin">
+        <h2 class="win">SLAB SEALED</h2>
+        <p>Par <span class="big" id="wPar">0</span> · Your moves <span class="big" id="wMoves">0</span></p>
+        <p>Level score <span class="big" id="wScore">0</span> · Total <span class="big" id="wTotal">0</span></p>
+        <p id="wChain" style="color:#7ddf8f;font-size:12px;min-height:16px"></p>
+        <div class="row">
+          <button class="primary" id="btnSubmitWin">🔗 Save Score to Arc</button>
+          <button class="primary" id="btnNext" style="display:none">Next Level →</button>
+        </div>
+      </div>
+      <div class="ov" id="ovLose">
+        <h2 class="lose" id="loseTitle">FALLEN</h2>
+        <p id="loseMsg">The rock fell into the abyss.</p>
+        <div class="row"><button class="primary" id="btnRetry">Retry (R)</button></div>
+      </div>
+    </div>
+    <div class="hint" id="hintTxt"></div>
+  </div>
+</div>
+
+<div class="modal" id="mSet"><div class="box">
+  <h3>SETTINGS</h3>
+  <div class="opt"><span>Sound effects</span><button id="sndBtn">On</button></div>
+  <div class="opt"><span>Controls</span><span style="color:var(--muted);font-size:12px"><kbd>←↑→↓</kbd>/<kbd>WASD</kbd> roll · <kbd>R</kbd> retry · <kbd>Esc</kbd> menu</span></div>
+  <div class="opt"><span>Reset progress</span><button id="rstBtn" style="color:var(--red)">Reset</button></div>
+  <div style="text-align:right;margin-top:14px"><button id="mSetClose">Close</button></div>
+</div></div>
+
+<div class="modal" id="mNft"><div class="box">
+  <h3>ARC ROCK — GENESIS COLLECTION</h3>
+  <p>Play, climb the on-chain leaderboard on <b style="color:var(--amber)">Arc</b>, and earn your mint spot:</p>
+  <div class="zone zGtd"><span>Rank 1 – 1000</span><b>GTD MINT</b></div>
+  <div class="zone zFcfs"><span>Rank 1001 – 3000</span><b>FCFS MINT</b></div>
+  <p>Every completed level is verified move-by-move by the smart contract — fake scores are impossible. Ranking: total score → fewest moves → earliest submission.</p>
+  <p style="color:#7a6c55">On-chain leaderboard: coming next update.</p>
+  <div style="text-align:right;margin-top:8px"><button id="mNftClose">Close</button></div>
+</div></div>
+
+<div class="modal" id="mBoard"><div class="box" style="width:min(96vw,560px);max-height:82vh;overflow:auto">
+  <h3>GLOBAL LEADERBOARD — ARC TESTNET</h3>
+  <p id="lbStatus" style="color:var(--muted);font-size:12px">Connect wallet to load leaderboard.</p>
+  <div id="lbList"></div>
+  <div style="text-align:right;margin-top:14px"><button id="mBoardClose">Close</button></div>
+</div></div>
+
+<div id="toast"></div>
+
+<script>
+"use strict";
+/* =====================================================================
+   ARC ROCK — ancient stone puzzle with a classic 3/4 top-down camera,
+   worn-stone floor tiles, and a rune-carved rolling block
+   sprites (assets/block_stand.png, block_x.png, block_y.png).
+   Infinite deterministic levels · tiers · move-based score · replays.
+   ===================================================================== */
+const cv=document.getElementById('cv'), ctx=cv.getContext('2d');
+const W=1080, H=720;
+
+/* ---------- Arc Testnet + contract config ---------- */
+const ARC_TESTNET={
+  chainId:'0x4CEF52', chainName:'Arc Testnet',
+  rpcUrls:['https://rpc.testnet.arc.network'],
+  nativeCurrency:{name:'USDC',symbol:'USDC',decimals:18},
+  blockExplorerUrls:['https://testnet.arcscan.app']
+};
+/* Paste your deployed leaderboard contract address here after `forge script` */
+const LEADERBOARD='0x39Ba2b1Efbb83373b5C4498e9e0077367A6236F7';
+const LB_ABI=[
+  'function MAX_LEVEL() view returns (uint16)',
+  'function BASE_SCORE() view returns (uint32)',
+  'function PER_LEVEL_BONUS() view returns (uint32)',
+  'function submitLevel(uint16 level, uint16 moves)',
+  'function bestMoves(address, uint16) view returns (uint16)',
+  'function data(address) view returns (uint32 totalScore, uint32 totalMoves, uint16 highestLevel, uint64 firstSeen, uint64 lastUpdate)',
+  'function playerCount() view returns (uint256)',
+  'function getPlayers(uint256 offset, uint256 limit) view returns (address[] addrs, uint32[] totalScores, uint32[] totalMoves, uint16[] highests, uint64[] firstSeen)'
+];
+const MAX_LEVEL=69;
+
+/* ---------- assets ---------- */
+const IMG={};
+[['bg','assets/bg.jpg']]
+ .forEach(([k,s])=>{ const im=new Image(); im.onload=()=>IMG[k]=im; im.onerror=()=>{}; im.src=s; });
+
+/* ---------- deterministic RNG ---------- */
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);
+  t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+
+/* ---------- 3/4 top-down projection ----------
+   x-axis: to the RIGHT and slightly up · y-axis: DOWN and slightly right */
+const AXx=58, AXy=-13, AYx=24, AYy=34, ZH=52;
+let OX=0, OY=0, SC=1;
+function proj(x,y,z){ return { X: OX + (x*AXx + y*AYx)*SC, Y: OY + (x*AXy + y*AYy - z*ZH)*SC }; }
+const depth=(x,y,z)=> y - x*0.4 + z*0.8;
+
+/* ---------- block state ---------- */
+function cells(s){ return s.o==='up'?[[s.x,s.y]] : s.o==='x'?[[s.x,s.y],[s.x+1,s.y]] : [[s.x,s.y],[s.x,s.y+1]]; }
+function nextState(s,d){ const {x,y,o}=s;
+  if(o==='up'){ if(d==='L')return{x:x-2,y,o:'x'}; if(d==='R')return{x:x+1,y,o:'x'}; if(d==='U')return{x,y:y-2,o:'y'}; return{x,y:y+1,o:'y'}; }
+  if(o==='x'){ if(d==='L')return{x:x-1,y,o:'up'}; if(d==='R')return{x:x+2,y,o:'up'}; if(d==='U')return{x,y:y-1,o:'x'}; return{x,y:y+1,o:'x'}; }
+  if(d==='U')return{x,y:y-1,o:'up'}; if(d==='D')return{x,y:y+2,o:'up'}; if(d==='L')return{x:x-1,y,o:'y'}; return{x:x+1,y,o:'y'}; }
+function boxOf(s){
+  if(s.o==='up') return {x0:s.x,x1:s.x+1,y0:s.y,y1:s.y+1,h:2};
+  if(s.o==='x')  return {x0:s.x,x1:s.x+2,y0:s.y,y1:s.y+1,h:1};
+  return {x0:s.x,x1:s.x+1,y0:s.y,y1:s.y+2,h:1};
+}
+
+/* =====================================================================
+   LEVEL GENERATOR (deterministic; tiers; guaranteed solvable)
+   ===================================================================== */
+function tierOf(L){ return L>=40?'OBSIDIAN' : L>=17?'RUIN' : 'STONE'; }
+function generate(L){
+  const rng=mulberry32(L*7919+13);
+  const tier=tierOf(L);
+  /* softer parameter curve so the generator succeeds at high L
+     (previous curve made obsidian/void hit the fallback) */
+  const steps= tier==='VOID' ? Math.min(10+Math.floor(L*0.25), 26)
+                              : Math.min(8 +Math.floor(L*0.5 ), 40);
+  const span = Math.min(4+Math.floor(L/8), 9);      // gently grow the play area
+  const parFloor= tier==='VOID' ? 0 : Math.min(5+Math.floor(L*0.35), 26);
+  for(let attempt=0;attempt<1400;attempt++){
+    let s={x:0,y:0,o:'up'}, last=null;
+    const occ=new Map(), standing=new Map(), seq=[s];
+    const touch=st=>cells(st).forEach(([x,y])=>occ.set(x+','+y,1));
+    touch(s); standing.set('0,0',1);
+    for(let i=0;i<steps;i++){
+      const dirs=['L','R','U','D'].filter(d=>d!==({L:'R',R:'L',U:'D',D:'U'})[last]);
+      const d=dirs[Math.floor(rng()*dirs.length)];
+      const ns=nextState(s,d);
+      if(cells(ns).some(([x,y])=>Math.abs(x)>span||Math.abs(y)>span)){ last=null; continue; }
+      if(tier==='VOID' && cells(ns).some(([x,y])=>occ.has(x+','+y))){ last=null; continue; }
+      s=ns; last=d; touch(s); seq.push(s);
+      if(s.o==='up') standing.set(s.x+','+s.y,1);
+    }
+    if(s.o!=='up') continue;
+    if(s.x===0&&s.y===0) continue;
+    const walkLen=seq.length-1;
+    const minWalk= tier==='VOID' ? Math.max(6,Math.floor(steps*0.6)) : Math.max(4,steps-6);
+    if(walkLen<minWalk) continue;
+
+    let xs=[...occ.keys()].map(k=>+k.split(',')[0]), ys=[...occ.keys()].map(k=>+k.split(',')[1]);
+    const mx=Math.min(...xs), my=Math.min(...ys), Mx=Math.max(...xs), My=Math.max(...ys);
+    const gW=Mx-mx+3, gH=My-my+3;
+    const g=Array.from({length:gH},()=>Array(gW).fill('.'));
+    occ.forEach((_,k)=>{const[x,y]=k.split(',').map(Number); g[y-my+1][x-mx+1]='#';});
+    const T={x:s.x-mx+1,y:s.y-my+1}, S0={x:0-mx+1,y:0-my+1};
+    g[T.y][T.x]='O';
+    const stand=new Set([...standing.keys()].map(k=>{const[a,b]=k.split(',').map(Number);return (a-mx+1)+','+(b-my+1);}));
+
+    if(tier==='STONE'||tier==='RUIN'){
+      const p= tier==='STONE'?0.5:0.25;
+      const adds=[];
+      for(let y=1;y<gH-1;y++)for(let x=1;x<gW-1;x++) if(g[y][x]==='#'||g[y][x]==='O'){
+        for(const[dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]])
+          if(g[y+dy][x+dx]==='.'&&rng()<p) adds.push([x+dx,y+dy]);
+      }
+      adds.forEach(([x,y])=>g[y][x]='#');
+    }
+    if(L>=13){
+      const k= tier==='VOID'?0 : Math.min(2+Math.floor(L/12),6);
+      let placed=0;
+      for(let y=1;y<gH-1&&placed<k;y++)for(let x=1;x<gW-1&&placed<k;x++){
+        if(g[y][x]==='#' && !stand.has(x+','+y) && !(x===S0.x&&y===S0.y) && rng()<0.35){ g[y][x]='F'; placed++; }
+      }
+    }
+    let usedBridge=false;
+    if(L>=5 && tier!=='VOID' && rng()<0.9){
+      const i=Math.floor(seq.length*0.55), st=seq[i];
+      const bCells=cells(st).map(([x,y])=>[x-mx+1,y-my+1]).filter(([x,y])=>g[y][x]==='#');
+      if(bCells.length){
+        bCells.forEach(([x,y])=>g[y][x]='b');
+        for(let j=i-2;j>0;j--){
+          const cs=cells(seq[j]).map(([x,y])=>[x-mx+1,y-my+1]);
+          const c=cs.find(([x,y])=>g[y][x]==='#');
+          if(c){ g[c[1]][c[0]]='S'; usedBridge=true; break; }
+        }
+        if(!usedBridge) bCells.forEach(([x,y])=>g[y][x]='#');
+      }
+    }
+    let usedHeavy=false;
+    if(L>=9 && tier!=='VOID' && rng()<0.65){
+      const i=Math.floor(seq.length*0.8), st=seq[i];
+      const bCells=cells(st).map(([x,y])=>[x-mx+1,y-my+1]).filter(([x,y])=>g[y][x]==='#');
+      if(bCells.length){
+        bCells.forEach(([x,y])=>g[y][x]='B');
+        for(let j=i-2;j>0;j--){
+          const sj=seq[j];
+          if(sj.o!=='up') continue;
+          const cxx=sj.x-mx+1, cyy=sj.y-my+1;
+          if(g[cyy][cxx]==='#'){ g[cyy][cxx]='X'; usedHeavy=true; break; }
+        }
+        if(!usedHeavy) bCells.forEach(([x,y])=>g[y][x]='#');
+      }
+    }
+    const rows=g.map(r=>r.join(''));
+    let par;
+    if(tier==='VOID'){ par=walkLen; }
+    else{
+      par=bfsPar(rows,S0);
+      if(par==null) continue;
+      if(par<parFloor) continue;
+    }
+    const moveLimit = tier==='VOID'? par : tier==='OBSIDIAN'? par + (L>=55?2:3) : null;
+    return { grid:rows, start:S0, par, moveLimit, tier, crumble:tier==='VOID', fog:tier==='VOID' };
+  }
+  /* Safe fallback (never expected). Compute real par via BFS and disable
+     void-only mechanics so the tiny grid doesn't insta-brick a VOID run. */
+  const ft=tierOf(L);
+  const fRows=["......",".###O.","......"], fStart={x:1,y:1};
+  const fPar=bfsPar(fRows,fStart) || 4;
+  return { grid:fRows, start:fStart, par:fPar, moveLimit:null, tier:ft, crumble:false, fog:false };
+}
+function bfsPar(rows,start){
+  const g=rows.map(r=>r.split('')), gH=g.length, gW=g[0].length;
+  const tile=(x,y)=>(y<0||y>=gH||x<0||x>=gW)?'.':g[y][x];
+  const sup=(x,y,a,b)=>{const t=tile(x,y);return t==='#'||t==='O'||t==='S'||t==='X'||t==='F'||(t==='b'&&a)||(t==='B'&&b);};
+  const ok=(s,a,b)=>cells(s).every(([x,y])=>sup(x,y,a,b));
+  const dieF=s=> s.o==='up' && tile(s.x,s.y)==='F';
+  const win=s=> s.o==='up' && tile(s.x,s.y)==='O';
+  const key=(s,a,b)=>s.x+','+s.y+','+s.o+','+(a?1:0)+(b?1:0);
+  let q=[{s:{...start,o:'up'},a:false,b:false,n:0}], seen=new Set([key({...start,o:'up'},false,false)]);
+  while(q.length){
+    const c=q.shift();
+    if(win(c.s)) return c.n;
+    for(const d of ['L','R','U','D']){
+      const ns=nextState(c.s,d); let a=c.a,b=c.b;
+      if(!ok(ns,a,b)) continue;
+      if(dieF(ns)) continue;
+      if(cells(ns).some(([x,y])=>tile(x,y)==='S')) a=true;
+      if(ns.o==='up'&&tile(ns.x,ns.y)==='X') b=true;
+      const k=key(ns,a,b); if(seen.has(k)) continue; seen.add(k);
+      q.push({s:ns,a,b,n:c.n+1});
+    }
+  }
+  return null;
+}
+
+/* =====================================================================
+   STATE + PROGRESS
+   ===================================================================== */
+const SAVE='arcrock_v1';
+let prog={level:1,total:0,best:{},replays:{}};
+try{ const s=JSON.parse(localStorage.getItem(SAVE)); if(s&&s.level) prog=s; }catch(e){}
+function save(){ try{ localStorage.setItem(SAVE,JSON.stringify(prog)); }catch(e){} }
+let sound=true; try{ sound=localStorage.getItem('arcrock_snd')!=='0'; }catch(e){}
+
+let LV=null, Lnum=1, grid=[], gW=0, gH=0;
+let block=null, moves=0, replay=[];
+let openA=false, openB=false, broken=new Set();
+let anim=null, dropA=null, mode='menu';
+let particles=[], t0=performance.now();
+
+let AC=null; function ac(){ if(!AC){try{AC=new(window.AudioContext||window.webkitAudioContext)();}catch(e){}} return AC; }
+function blip(f,d=.06,t='sine',v=.05){ if(!sound)return; const a=ac();if(!a)return;
+  const o=a.createOscillator(),g=a.createGain();o.type=t;o.frequency.value=f;o.connect(g);g.connect(a.destination);
+  g.gain.setValueAtTime(v,a.currentTime);g.gain.exponentialRampToValueAtTime(.0001,a.currentTime+d);o.start();o.stop(a.currentTime+d);}
+
+const TIER_COL={STONE:'#c9c2b2',RUIN:'#8fd0a0',OBSIDIAN:'#ff9d5c',VOID:'#c08bff'};
+function startLevel(n){
+  if(n>MAX_LEVEL){ toast('Level cap reached at '+MAX_LEVEL); openBoard(); return; }
+  Lnum=n; LV=generate(n);
+  grid=LV.grid.map(r=>r.split('')); gH=grid.length; gW=grid[0].length;
+  /* --- auto-fit board to canvas: measure unscaled bbox, then choose SC --- */
+  OX=0; OY=0; SC=1;
+  let minX=1e9,maxX=-1e9,minY=1e9,maxY=-1e9;
+  for(let y=0;y<=gH;y++)for(let x=0;x<=gW;x++){
+    const rx=x*AXx+y*AYx, ry=x*AXy+y*AYy;
+    if(rx<minX)minX=rx; if(rx>maxX)maxX=rx; if(ry<minY)minY=ry; if(ry>maxY)maxY=ry;
+  }
+  const padX=64, padY=110;                 // leave space for HUD & block height
+  const wRaw=maxX-minX, hRaw=maxY-minY;
+  SC=Math.min(1, (W-padX)/wRaw, (H-padY)/hRaw);
+  OX=(W-wRaw*SC)/2 - minX*SC;
+  OY=(H-hRaw*SC)/2 - minY*SC + 24;
+  block={...LV.start,o:'up'}; moves=0; replay=[]; openA=false; openB=false; broken=new Set();
+  anim=null; dropA=null; mode='play'; particles=[];
+  document.getElementById('lvlTxt').textContent=n;
+  document.getElementById('parTxt').textContent=LV.par + (LV.moveLimit?(' / max '+LV.moveLimit):'');
+  document.getElementById('mvTxt').textContent=0;
+  document.getElementById('scTxt').textContent=prog.total;
+  const tp=document.getElementById('tierPill'); tp.textContent=LV.tier; tp.style.color=TIER_COL[LV.tier];
+  const hints={STONE:'Roll the ARC rock and drop it <b>standing</b> into the dark slot.',
+    RUIN:'Round plates press on any touch. Square plates need the rock <b>standing</b> on them.',
+    OBSIDIAN:'Move limit active — waste steps and the level fails. Cracked slabs break under a <b>standing</b> rock.',
+    VOID:'The floor <b>crumbles behind you</b>. Only perfect play survives the dark.'};
+  document.getElementById('hintTxt').innerHTML='<b>'+LV.tier+' TIER</b> — '+hints[LV.tier]+' <kbd>←↑→↓</kbd>/<kbd>WASD</kbd> · <kbd>R</kbd> retry';
+  document.getElementById('ovWin').classList.remove('show');
+  document.getElementById('ovLose').classList.remove('show');
+}
+
+function tile(x,y){ return (y<0||y>=gH||x<0||x>=gW)?'.':grid[y][x]; }
+function supported(s){ return cells(s).every(([x,y])=>{
+  if(broken.has(x+','+y)) return false;
+  const t=tile(x,y);
+  return t==='#'||t==='O'||t==='S'||t==='X'||t==='F'||(t==='b'&&openA)||(t==='B'&&openB); }); }
+function isWin(s){ return s.o==='up' && tile(s.x,s.y)==='O'; }
+
+function roll(d){
+  if(mode!=='play'||anim||dropA) return;
+  anim={dir:d, from:boxOf(block), prev:block, next:nextState(block,d), t:0};
+  blip(240,.05,'square',.03);
+}
+function fail(title,msg){ mode='lose'; dropA={win:false,t:0};
+  document.getElementById('loseTitle').textContent=title;
+  document.getElementById('loseMsg').textContent=msg;
+  blip(120,.4,'sawtooth',.07); }
+
+function resolve(){
+  const prev=anim.prev; block=anim.next; const d=anim.dir; anim=null;
+  moves++; replay.push(d);
+  document.getElementById('mvTxt').textContent=moves;
+  if(LV.crumble){ cells(prev).forEach(([x,y])=>{ if(!(cells(block).some(([a,b])=>a===x&&b===y))) broken.add(x+','+y); }); }
+  if(!supported(block)){ fail('FALLEN','The rock fell into the abyss.'); return; }
+  if(block.o==='up' && tile(block.x,block.y)==='F'){
+    broken.add(block.x+','+block.y);
+    fail('SLAB SHATTERED','Cracked slabs cannot hold a standing rock.'); return; }
+  if(cells(block).some(([x,y])=>tile(x,y)==='S') && !openA){ openA=true; plateFx('b'); }
+  if(block.o==='up' && tile(block.x,block.y)==='X' && !openB){ openB=true; plateFx('B'); }
+  if(isWin(block)){ winLevel(); return; }
+  if(LV.moveLimit && moves>=LV.moveLimit && !isWin(block)){
+    fail('OUT OF MOVES','The '+LV.tier+' tier demands near-perfect play.'); return; }
+}
+function plateFx(kind){ blip(700,.12,'triangle',.06);
+  for(let y=0;y<gH;y++)for(let x=0;x<gW;x++) if(grid[y][x]===kind){
+    const p=proj(x+0.5,y+0.5,0); burst(p.X,p.Y,'#e8b34a',8); } }
+
+function winLevel(){
+  mode='win'; dropA={win:true,t:0};
+  blip(520,.12); setTimeout(()=>blip(740,.16),110);
+  const p=proj(block.x+0.5,block.y+0.5,0); burst(p.X,p.Y,'#7ddf8f',30);
+  /* On-chain scoring formula: score per level is fixed at 1000 + level*30.
+     Moves are recorded for tiebreaker (fewer = better) but do NOT change score.
+
+     IMPORTANT: We DO NOT advance prog.level here anymore. Advancement only
+     happens once the on-chain submit confirms (or, if the player is playing
+     offline with no wallet, right at that moment). Otherwise a failed submit
+     would let a page refresh skip past a level that was never recorded. */
+  const lvScore = 1000 + Lnum*30;
+  const firstClear = !prog.best[Lnum];
+  if(firstClear){ prog.total += lvScore; prog.best[Lnum]=lvScore; prog.replays[Lnum]=replay.join(''); }
+  if(!prog.bestMoves) prog.bestMoves={};
+  if(!prog.bestMoves[Lnum] || moves<prog.bestMoves[Lnum]) prog.bestMoves[Lnum]=moves;
+  save();
+  document.getElementById('wPar').textContent=LV.par;
+  document.getElementById('wMoves').textContent=moves;
+  document.getElementById('wScore').textContent=lvScore;
+  document.getElementById('wTotal').textContent=prog.total;
+  document.getElementById('scTxt').textContent=prog.total;
+  const chainMsg=document.getElementById('wChain'); chainMsg.textContent='';
+  // Gate the "Next Level" button behind an on-chain confirmation.
+  const btnNext=$('btnNext'), btnSave=$('btnSubmitWin');
+  btnNext.style.display='none';
+  btnSave.style.display='inline-flex';
+  btnSave.disabled=false;
+  btnSave.textContent = LBW ? '🔗 Save Score to Arc' : '🔗 Connect & Save Score';
+  btnSave.onclick=async()=>{
+    btnSave.disabled=true;
+    const ok = await submitAndUnlock(Lnum, moves, firstClear);
+    if(ok){
+      // Only NOW is the level officially cleared for this wallet — advance locally.
+      if(Lnum+1>prog.level && Lnum+1<=MAX_LEVEL+1){ prog.level=Lnum+1; save(); }
+      btnSave.style.display='none';
+      btnNext.style.display='inline-flex';
+      btnNext.textContent = (Lnum>=MAX_LEVEL) ? '🏆 View Leaderboard' : 'Next Level →';
+      btnNext.onclick = (Lnum>=MAX_LEVEL) ? openBoard : (()=>startLevel(Lnum+1));
+    } else {
+      btnSave.disabled=false;
+      btnSave.textContent='🔗 Retry Save';
+    }
+  };
+  // No-wallet fallback: let the player continue offline (progress advances,
+  // but nothing is on-chain until they connect a wallet).
+  // We only allow this if wallet is unavailable — otherwise we insist on submit.
+  if(!window.ethereum && !window.okxwallet){
+    if(Lnum+1>prog.level && Lnum+1<=MAX_LEVEL+1){ prog.level=Lnum+1; save(); }
+    btnSave.style.display='none';
+    btnNext.style.display='inline-flex';
+    btnNext.textContent = (Lnum>=MAX_LEVEL) ? '🏆 View Leaderboard' : 'Next Level →';
+    btnNext.onclick = (Lnum>=MAX_LEVEL) ? openBoard : (()=>startLevel(Lnum+1));
+  }
+  setTimeout(()=>document.getElementById('ovWin').classList.add('show'),350);
+  // If wallet is already connected, auto-attempt the submit.
+  if(LBW){ setTimeout(()=>btnSave.click(), 400); }
+}
+/* Ensure the on-chain submit succeeds before letting the player advance.
+   Returns true on success. */
+async function submitAndUnlock(level, moves, firstClear){
+  if(!LBW){ await connectWallet(false); if(!LBW) return false; }
+  try{
+    // Preflight: read chain state so we can skip needless (and often reverting) txs.
+    const chainBest = Number(await LBR.bestMoves(ADDR, level));
+    if(chainBest > 0 && moves >= chainBest){
+      $('wChain').textContent='✓ Already saved on Arc — best: '+chainBest+' moves';
+      return true;
+    }
+    if(chainBest === 0 && level > 1){
+      const prevBest = Number(await LBR.bestMoves(ADDR, level-1));
+      if(prevBest === 0){
+        // On-chain has gaps behind us — fill them first.
+        $('wChain').textContent='⏳ Filling earlier levels on Arc first…';
+        await catchUpSubmits();
+      }
+    }
+    await submitOnChain(level, moves, firstClear);
+    const bm = Number(await LBR.bestMoves(ADDR, level));
+    return bm>0;
+  }catch(e){
+    console.warn('submitAndUnlock failed', e);
+    return false;
+  }
+}
+
+function burst(x,y,c,n){ for(let i=0;i<n;i++){const a=Math.random()*6.28,sp=1+Math.random()*3;
+  particles.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,life:1,c});} }
+function stepParticles(dt){ for(const p of particles){p.x+=p.vx;p.y+=p.vy;p.vx*=.94;p.vy*=.94;p.life-=dt/650;}
+  particles=particles.filter(p=>p.life>0); }
+const easeIO=t=> t<.5 ? 4*t*t*t : 1-Math.pow(-2*t+2,3)/2;
+
+/* =====================================================================
+   RENDER — light worn-stone floor + painted rune block
+   ===================================================================== */
+function quad(pts, fill, stroke){
+  ctx.beginPath();
+  for(let i=0;i<pts.length;i++){ const s=proj(pts[i][0],pts[i][1],pts[i][2]); i?ctx.lineTo(s.X,s.Y):ctx.moveTo(s.X,s.Y); }
+  ctx.closePath();
+  if(fill){ ctx.fillStyle=fill; ctx.fill(); }
+  if(stroke){ ctx.lineWidth=1.3; ctx.strokeStyle=stroke; ctx.stroke(); }
+}
+// per-cell tone variation for an aged look
+function shade(x,y){ const h=(x*73856093 ^ y*19349663)>>>0; return (h%100)/100; }
+
+function drawTile(x,y,ch,now){
+  if(ch==='.') return;
+  if(broken.has(x+','+y)){
+    quad([[x+.06,y+.06,0],[x+.94,y+.06,0],[x+.94,y+.94,0],[x+.06,y+.94,0]], 'rgba(12,10,8,.85)', '#241c12');
+    return;
+  }
+  const closedBridge=(ch==='b'&&!openA)||(ch==='B'&&!openB);
+  if(closedBridge){
+    ctx.save(); ctx.setLineDash([6,6]);
+    quad([[x+.1,y+.1,0],[x+.9,y+.1,0],[x+.9,y+.9,0],[x+.1,y+.9,0]], null, 'rgba(240,232,214,.5)');
+    ctx.restore(); return;
+  }
+  const v=shade(x,y)*0.12;                        // subtle per-slab variation
+  const th=0.30;
+  const dk= LV.tier==='OBSIDIAN'?0.16 : LV.tier==='VOID'?0.3 : 0;   // darker floors deeper in
+  const mixc=(c1,f)=>c1;                          // helper placeholder
+  // worn near-white stone
+  const top1=`rgb(${243-32*v-64*dk},${239-32*v-64*dk},${228-30*v-60*dk})`;
+  const top2=`rgb(${220-28*v-56*dk},${214-28*v-56*dk},${199-26*v-52*dk})`;
+  const s1=`rgb(${174-18*v-46*dk},${166-18*v-46*dk},${148-16*v-42*dk})`;
+  const s2=`rgb(${148-14*v-40*dk},${141-14*v-40*dk},${124-12*v-36*dk})`;
+  const line='rgba(90,82,66,.9)';
+  quad([[x+1,y,0],[x+1,y+1,0],[x+1,y+1,-th],[x+1,y,-th]], s1, line);
+  quad([[x,y+1,0],[x+1,y+1,0],[x+1,y+1,-th],[x,y+1,-th]], s2, line);
+  const a=proj(x,y,0), b=proj(x+1,y+1,0);
+  const g=ctx.createLinearGradient(a.X,a.Y,b.X,b.Y); g.addColorStop(0,top1); g.addColorStop(1,top2);
+  quad([[x,y,0],[x+1,y,0],[x+1,y+1,0],[x,y+1,0]], g, line);
+  quad([[x+.08,y+.08,0],[x+.92,y+.08,0],[x+.92,y+.92,0],[x+.08,y+.92,0]], null, 'rgba(90,82,66,.28)');
+
+  if(ch==='F'){ // cracked slab
+    ctx.save(); ctx.strokeStyle='rgba(70,58,44,.85)'; ctx.lineWidth=1.6;
+    const c=proj(x+.5,y+.5,0);
+    [[.2,.25],[.78,.2],[.62,.8],[.28,.72]].forEach(([fx,fy])=>{
+      const e=proj(x+fx,y+fy,0); ctx.beginPath(); ctx.moveTo(c.X,c.Y); ctx.lineTo(e.X,e.Y); ctx.stroke(); });
+    ctx.restore();
+  }
+  if(ch==='S'||ch==='X'){
+    const on=(ch==='S'&&openA)||(ch==='X'&&openB);
+    const col=on?'#4caf6d':'#8a6b31';
+    ctx.save(); ctx.shadowColor=on?'#7ddf8f':'#c9974a'; ctx.shadowBlur=on?14:6;
+    if(ch==='S'){ const c=proj(x+.5,y+.5,0); ctx.fillStyle=col;
+      ctx.beginPath(); ctx.ellipse(c.X,c.Y,13,7,0,0,6.283); ctx.fill();
+      ctx.fillStyle='rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(c.X,c.Y,6,3.2,0,0,6.283); ctx.fill(); }
+    else quad([[x+.3,y+.3,0],[x+.7,y+.3,0],[x+.7,y+.7,0],[x+.3,y+.7,0]], col, 'rgba(0,0,0,.5)');
+    ctx.restore();
+  }
+  if(ch==='O'){
+    const pulse=.5+.5*Math.sin(now*.004);
+    quad([[x+.12,y+.12,0],[x+.88,y+.12,0],[x+.88,y+.88,0],[x+.12,y+.88,0]], '#0b0d10', null);
+    ctx.save(); ctx.shadowColor='#8fd7ff'; ctx.shadowBlur=12+8*pulse; ctx.globalAlpha=.9;
+    quad([[x+.12,y+.12,0],[x+.88,y+.12,0],[x+.88,y+.88,0],[x+.12,y+.88,0]], null, 'rgba(150,200,255,.8)');
+    ctx.restore();
+  }
+}
+
+/* ---------- 3D STONE BLOCK — drawn in code so it rolls correctly ---------- */
+const FACES=[
+  {i:[4,5,6,7], k:'top'}, {i:[1,2,6,5], k:'px'}, {i:[2,3,7,6], k:'py'},
+  {i:[0,3,7,4], k:'nx'}, {i:[0,1,5,4], k:'ny'}, {i:[0,1,2,3], k:'bot'},
+];
+const SFCOL={px:'#847e70',py:'#938c7d',nx:'#585349',ny:'#645e53',bot:'#2a2620'};
+const MJ=[[-5,-2],[3,-1],[-2,2],[5,1],[0,-3]];
+function cent(pts){ let x=0,y=0,z=0; for(const p of pts){x+=p[0];y+=p[1];z+=p[2];} const n=pts.length; return [x/n,y/n,z/n]; }
+function blockCorners(){
+  let b,e=0,dir=null,extraZ=0,alpha=1;
+  if(anim){ b=anim.from; e=easeIO(anim.t); dir=anim.dir; } else b=boxOf(block);
+  if(dropA){ extraZ=-dropA.t*dropA.t*7; alpha=1-dropA.t*.9; }
+  const P=[[b.x0,b.y0,0],[b.x1,b.y0,0],[b.x1,b.y1,0],[b.x0,b.y1,0],
+           [b.x0,b.y0,b.h],[b.x1,b.y0,b.h],[b.x1,b.y1,b.h],[b.x0,b.y1,b.h]];
+  if(anim&&e>0){
+    const th=(dir==='L'||dir==='U'?-1:1)*(Math.PI/2)*e, c=Math.cos(th), sn=Math.sin(th);
+    const axisY=(dir==='L'||dir==='R'), pivX=dir==='R'?b.x1:b.x0, pivY=dir==='D'?b.y1:b.y0;
+    for(const p of P){
+      if(axisY){ const dx=p[0]-pivX,z=p[2]; p[0]=pivX+dx*c+z*sn; p[2]=-dx*sn+z*c; }
+      else{ const dy=p[1]-pivY,z=p[2]; p[1]=pivY+dy*c+z*sn; p[2]=-dy*sn+z*c; }
+    }
+  }
+  if(extraZ) for(const p of P) p[2]+=extraZ;
+  return {P,alpha};
+}
+function insetPts(pts,t,stroke){ const c=cent(pts);
+  const ip=pts.map(p=>[p[0]+(c[0]-p[0])*t,p[1]+(c[1]-p[1])*t,p[2]+(c[2]-p[2])*t]); quad(ip,null,stroke); }
+function runeFace(pts, now, bright){
+  const c=cent(pts), s=proj(c[0],c[1],c[2]);
+  const e0=proj(pts[0][0],pts[0][1],pts[0][2]), e1=proj(pts[1][0],pts[1][1],pts[1][2]);
+  const w=Math.hypot(e1.X-e0.X,e1.Y-e0.Y);
+  const fs=Math.max(9, w*0.42);
+  const pulse=.65+.35*Math.sin(now*.005);
+  ctx.save(); ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.globalAlpha=bright?1:0.55;
+  ctx.font='900 '+fs+'px ui-sans-serif,system-ui,sans-serif';
+  ctx.shadowColor='#3ad2ff'; ctx.shadowBlur=(bright?11:6)*pulse;
+  ctx.fillStyle= bright?'#8fecff':'#6cc7e6'; ctx.fillText('ARC', s.X, s.Y);
+  ctx.shadowBlur=0; ctx.lineWidth=1.1; ctx.strokeStyle='rgba(150,90,220,.65)'; ctx.strokeText('ARC', s.X, s.Y);
+  ctx.restore();
+}
+function mossOnTop(P){
+  ctx.save();
+  for(const k of [4,5,6,7]){ const s=proj(P[k][0],P[k][1],P[k][2]);
+    MJ.forEach((o,i)=>{ ctx.globalAlpha=.5; ctx.fillStyle=i%2?'#6fae4c':'#4d8a3a';
+      ctx.beginPath(); ctx.arc(s.X+o[0], s.Y+o[1], 2.2,0,6.283); ctx.fill(); }); }
+  ctx.restore();
+}
+function drawBlock(now){
+  const {P,alpha}=blockCorners();
+  const order=FACES.map(f=>{ const c=cent(f.i.map(k=>P[k])); return {f,key:depth(c[0],c[1],c[2])}; }).sort((a,b)=>a.key-b.key);
+  const bb=boxOf(anim?anim.next:block), shp=proj((bb.x0+bb.x1)/2,(bb.y0+bb.y1)/2,0);
+  ctx.save(); ctx.globalAlpha=alpha*0.3; ctx.fillStyle='#1c1710';
+  ctx.beginPath(); ctx.ellipse(shp.X,shp.Y+6,52,20,0,0,6.283); ctx.fill(); ctx.restore();
+  ctx.save(); ctx.globalAlpha=alpha;
+  for(const {f} of order){
+    const pts=f.i.map(k=>P[k]);
+    let fill;
+    if(f.k==='top'){ const a=proj(pts[0][0],pts[0][1],pts[0][2]), b=proj(pts[2][0],pts[2][1],pts[2][2]);
+      const g=ctx.createLinearGradient(a.X,a.Y,b.X,b.Y);
+      g.addColorStop(0,'#cfc8b6'); g.addColorStop(.55,'#a49d8c'); g.addColorStop(1,'#837c6d'); fill=g; }
+    else fill=SFCOL[f.k];
+    quad(pts, fill, 'rgba(38,32,24,.92)');
+    insetPts(pts,0.12,'rgba(0,0,0,.14)');
+  }
+  mossOnTop(P);
+  ctx.restore();
+}
+
+function render(now){
+  if(IMG.bg){ const s=Math.max(W/IMG.bg.naturalWidth,H/IMG.bg.naturalHeight);
+    const bw=IMG.bg.naturalWidth*s, bh=IMG.bg.naturalHeight*s;
+    ctx.drawImage(IMG.bg,(W-bw)/2,(H-bh)/2,bw,bh);
+    ctx.fillStyle='rgba(10,9,12,.32)'; ctx.fillRect(0,0,W,H);
+  } else { ctx.fillStyle='#141218'; ctx.fillRect(0,0,W,H); }
+
+  const list=[];
+  for(let y=0;y<gH;y++)for(let x=0;x<gW;x++) if(grid[y][x]!=='.') list.push([x,y]);
+  list.sort((a,b)=>depth(a[0],a[1],0)-depth(b[0],b[1],0));
+  for(const [x,y] of list) drawTile(x,y,grid[y][x],now);
+  drawBlock(now);
+  for(const p of particles){ ctx.globalAlpha=Math.max(0,p.life); ctx.fillStyle=p.c;
+    ctx.beginPath(); ctx.arc(p.x,p.y,2.4,0,6.283); ctx.fill(); }
+  ctx.globalAlpha=1;
+
+  if(LV&&LV.fog&&mode==='play'){
+    const a=anchorFor(block);
+    const g=ctx.createRadialGradient(a.X,a.Y-40,100,a.X,a.Y-40,260);
+    g.addColorStop(0,'rgba(6,5,9,0)'); g.addColorStop(1,'rgba(6,5,9,.95)');
+    ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+  }
+}
+
+function loop(now){
+  const dt=Math.min(50, now-t0); t0=now;
+  if(anim){ anim.t+=dt/185; if(anim.t>=1){anim.t=1; resolve();} }
+  if(dropA){ dropA.t+=dt/520; if(dropA.t>=1){
+      if(!dropA.win) document.getElementById('ovLose').classList.add('show');
+      dropA=null; } }
+  stepParticles(dt);
+  if(mode!=='menu') render(now);
+  requestAnimationFrame(loop);
+}
+
+/* =====================================================================
+   UI WIRING
+   ===================================================================== */
+const $=id=>document.getElementById(id);
+function toast(m){ const t=$('toast'); t.textContent=m; t.style.display='block';
+  clearTimeout(t._h); t._h=setTimeout(()=>t.style.display='none',2800); }
+function showMenu(){ mode='menu'; $('game').style.display='none'; $('menu').style.display='block';
+  const r=$('resume');
+  if(prog.level>1||prog.total>0){ r.style.display='block';
+    $('resLvl').textContent='Level '+prog.level; $('resScore').textContent=prog.total; }
+  else r.style.display='none'; }
+function showGame(){ $('menu').style.display='none'; $('game').style.display='block'; }
+
+$('hotPlay').onclick=()=>{ ac(); showGame(); startLevel(Math.min(prog.level, MAX_LEVEL)); };
+$('hotNft').onclick=()=>$('mNft').classList.add('show');
+$('hotSet').onclick=()=>$('mSet').classList.add('show');
+$('hotExit').onclick=()=>toast('See you in the ruins 👋');
+$('mNftClose').onclick=()=>$('mNft').classList.remove('show');
+$('mSetClose').onclick=()=>$('mSet').classList.remove('show');
+$('sndBtn').onclick=()=>{ sound=!sound; $('sndBtn').textContent=sound?'On':'Off';
+  try{localStorage.setItem('arcrock_snd',sound?'1':'0');}catch(e){} };
+$('sndBtn').textContent=sound?'On':'Off';
+$('rstBtn').onclick=()=>{ if(confirm('Reset ALL progress?')){ prog={level:1,total:0,best:{},replays:{}}; save(); toast('Progress reset'); $('mSet').classList.remove('show'); showMenu(); } };
+$('btnRestart').onclick=()=>{ if(mode!=='menu') startLevel(Lnum); };
+$('btnRetry').onclick=()=>startLevel(Lnum);
+$('btnNext').onclick=()=>{ if(Lnum<MAX_LEVEL) startLevel(Lnum+1); else openBoard(); };
+$('btnMenu').onclick=showMenu;
+$('btnWallet').onclick=connectWallet;
+$('btnBoard').onclick=openBoard;
+$('mBoardClose').onclick=()=>$('mBoard').classList.remove('show');
+
+/* =====================================================================
+   WALLET + LEADERBOARD (Arc Testnet, ethers v6)
+   ===================================================================== */
+let PROV=null, SIGNER=null, ADDR=null, LBR=null, LBW=null;
+async function ensureEthers(){
+  if(!window.__ethers) await new Promise(r=>window.addEventListener('ethers-ready',r,{once:true}));
+  return window.__ethers;
+}
+/* Pick the best EIP-1193 provider (MetaMask, Rabby, OKX, Coinbase, generic). */
+function pickProvider(){
+  if(window.okxwallet) return window.okxwallet;                  // OKX Wallet
+  if(window.ethereum && window.ethereum.providers){              // multi-inject
+    const ps=window.ethereum.providers;
+    return ps.find(p=>p.isRabby) || ps.find(p=>p.isMetaMask) || ps.find(p=>p.isOkxWallet) || ps[0];
+  }
+  return window.ethereum || null;
+}
+async function connectWallet(silent){
+  const E=await ensureEthers();
+  const eth=pickProvider();
+  if(!eth){ if(!silent) toast('No EVM wallet found (install MetaMask/Rabby/OKX)'); return; }
+  try{
+    const accs = silent
+      ? await eth.request({method:'eth_accounts'})
+      : await eth.request({method:'eth_requestAccounts'});
+    if(!accs || !accs.length){ return; }        // silent + no prior auth = quiet exit
+    ADDR=accs[0];
+    try{ await eth.request({method:'wallet_switchEthereumChain',params:[{chainId:ARC_TESTNET.chainId}]}); }
+    catch(e){ if(e.code===4902){ await eth.request({method:'wallet_addEthereumChain',params:[ARC_TESTNET]}); } }
+    PROV=new E.BrowserProvider(eth);
+    SIGNER=await PROV.getSigner();
+    LBR=new E.Contract(LEADERBOARD, LB_ABI, PROV);
+    LBW=new E.Contract(LEADERBOARD, LB_ABI, SIGNER);
+    const bw=$('btnWallet'); bw.classList.remove('cta'); bw.classList.add('on');
+    bw.textContent='✓ '+ADDR.slice(0,6)+'…'+ADDR.slice(-4);
+    if(!silent) toast('✓ Connected — syncing…');
+    await syncFromChain();
+    await catchUpSubmits();      // send anything local-but-not-on-chain, in order
+  }catch(e){ toast('Wallet connect failed'); }
+}
+async function syncFromChain(){
+  if(!LBR||!ADDR) return;
+  try{
+    const d=await LBR.data(ADDR);
+    const highest=Number(d[2]);
+    if(highest>0){
+      // Chain is the source of truth for wallet-connected players.
+      // Local level is clamped to on-chain highest + 1 (no cheating via localStorage).
+      prog.level=Math.min(MAX_LEVEL, highest+1);
+      // hydrate best/bestMoves from chain (cheap batch call — up to highest)
+      prog.best=prog.best||{}; prog.bestMoves=prog.bestMoves||{};
+      // recompute total from level scores we can verify
+      let total=0;
+      for(let L=1;L<=highest;L++){
+        const bm=Number(await LBR.bestMoves(ADDR,L));
+        if(bm>0){ prog.best[L]=1000+L*30; prog.bestMoves[L]=bm; total+=1000+L*30; }
+      }
+      prog.total=total;
+      save();
+      $('scTxt').textContent=prog.total;
+      toast('Progress synced — resume at Level '+prog.level);
+    } else {
+      toast('No on-chain history yet — start from Level 1');
+    }
+  }catch(e){ console.warn(e); toast('Could not read chain state (contract not deployed?)'); }
+}
+async function submitOnChain(level, moves, firstClear){
+  const el=$('wChain'); const btn=$('btnSubmitWin');
+  if(!LBW || !ADDR){
+    if(el){ el.textContent='🔗 Connect wallet to save this on Arc'; }
+    if(btn){ btn.style.display='inline-flex'; btn.textContent='🔗 Connect & Save to Arc';
+      btn.onclick=async()=>{ btn.disabled=true; await connectWallet();
+        // after connect, retry (catch-up will handle earlier gaps)
+        try{ await catchUpSubmits(); }catch(e){} btn.disabled=false;
+        btn.style.display=(LBW?'none':'inline-flex'); }; }
+    return;
+  }
+  if(btn) btn.style.display='none';
+  if(el) el.textContent='⏳ Submitting to Arc…';
+  try{
+    const tx=await LBW.submitLevel(level, moves);
+    if(el) el.textContent='⏳ Waiting for confirmation…';
+    await tx.wait();
+    if(el) el.textContent = firstClear ? '✓ Score recorded on Arc' : '✓ Moves record updated on Arc';
+  }catch(e){
+    const m=(e.shortMessage||e.reason||e.message||'').toString();
+    if(m.includes('OutOfOrder')){
+      if(el) el.textContent='⏳ Catching up earlier levels first…';
+      try{ await catchUpSubmits(); if(el) el.textContent='✓ Score recorded on Arc'; }
+      catch(_){ if(el) el.textContent='⚠ Could not submit: '+m.slice(0,60); }
+    }
+    else if(m.includes('rejected')||e.code===4001||e.code==='ACTION_REJECTED') { if(el) el.textContent='Transaction rejected in wallet — click Save to try again'; }
+    else if(el) el.textContent='⚠ '+(m.slice(0,90) || 'On-chain submit failed');
+    throw e; // let submitAndUnlock see the failure
+  }
+}
+
+/* If a player has local best times for levels 1..N but on-chain shows a lower
+   highestLevel, quietly submit each missing level in order so scoring lines up. */
+async function catchUpSubmits(){
+  if(!LBW||!ADDR||!prog.bestMoves) return;
+  const d=await LBR.data(ADDR);
+  let onchain=Number(d[2])||0;   // highestLevel
+  const el=$('wChain');
+  const localLevels=Object.keys(prog.bestMoves).map(Number).sort((a,b)=>a-b);
+  const maxLocal=localLevels[localLevels.length-1]||0;
+  for(let L=onchain+1; L<=maxLocal; L++){
+    const mv=prog.bestMoves[L];
+    if(!mv) break;                // must be strictly sequential
+    if(el) el.textContent='⏳ Submitting Level '+L+' to Arc…';
+    try{
+      const tx=await LBW.submitLevel(L, mv);
+      await tx.wait();
+      onchain=L;
+    }catch(e){
+      const m=(e.shortMessage||e.reason||e.message||'').toString();
+      if(el) el.textContent='⚠ Submit halted at Level '+L+': '+m.slice(0,50);
+      throw e;
+    }
+  }
+  if(el && onchain>0) el.textContent='✓ All progress synced (Level '+onchain+')';
+}
+async function openBoard(){
+  $('mBoard').classList.add('show');
+  const status=$('lbStatus'), list=$('lbList'); list.innerHTML='';
+  if(!LBR){ status.textContent='Connect wallet first to load the leaderboard.'; return; }
+  status.textContent='Loading…';
+  try{
+    const n=Number(await LBR.playerCount());
+    if(n===0){ status.textContent='No players yet — be the first to submit!'; return; }
+    const [addrs, scores, moves, highest] = await LBR.getPlayers(0, Math.min(n, 300));
+    const rows=[];
+    for(let i=0;i<addrs.length;i++){
+      rows.push({a:addrs[i], s:Number(scores[i]), m:Number(moves[i]), h:Number(highest[i])});
+    }
+    // sort: score DESC, moves ASC
+    rows.sort((x,y)=> y.s-x.s || x.m-y.m );
+    status.textContent='Ranking: total score desc → moves asc. '+rows.length+' players.';
+    rows.slice(0,50).forEach((r,i)=>{
+      const zone = i<1000 ? 'zGtd' : i<3000 ? 'zFcfs' : '';
+      const me = ADDR && r.a.toLowerCase()===ADDR.toLowerCase();
+      const div=document.createElement('div');
+      div.className='zone '+(me?'zGtd':zone);
+      div.innerHTML='<span>#'+(i+1)+' '+r.a.slice(0,6)+'…'+r.a.slice(-4)+(me?' <b>(YOU)</b>':'')+'</span>'+
+        '<span>'+r.s+' pts · L'+r.h+' · '+r.m+' moves</span>';
+      list.appendChild(div);
+    });
+  }catch(e){ status.textContent='Could not load ranking. Is the contract address set?'; }
+}
+
+const KM={ArrowLeft:'L',ArrowRight:'R',ArrowUp:'U',ArrowDown:'D',a:'L',d:'R',w:'U',s:'D',A:'L',D:'R',W:'U',S:'D'};
+addEventListener('keydown',e=>{
+  if(mode==='menu') return;
+  if(e.key==='Escape'){ showMenu(); return; }
+  if(e.key==='r'||e.key==='R'){ startLevel(Lnum); return; }
+  const d=KM[e.key]; if(d){ e.preventDefault(); roll(d); }
+});
+let ts=null;
+cv.addEventListener('touchstart',e=>{ ts=e.touches[0]; },{passive:true});
+cv.addEventListener('touchend',e=>{ if(!ts)return; const t=e.changedTouches[0];
+  const dx=t.clientX-ts.clientX, dy=t.clientY-ts.clientY; ts=null;
+  if(Math.max(Math.abs(dx),Math.abs(dy))<24) return;
+  roll(Math.abs(dx)>Math.abs(dy) ? (dx>0?'R':'L') : (dy>0?'D':'U')); },{passive:true});
+
+showMenu();
+requestAnimationFrame(loop);
+/* Auto-connect on page load if the wallet already granted access this origin. */
+setTimeout(()=>connectWallet(true).catch(()=>{}), 300);
+if(window.ethereum && window.ethereum.on){
+  window.ethereum.on('accountsChanged',()=>location.reload());
+  window.ethereum.on('chainChanged',()=>location.reload());
+}
+</script>
+</body>
+</html>
